@@ -38,13 +38,20 @@
     .trim()
     .replace(/^the /, '');
 
-  // "001" -> "1", while "1.1" stays distinct from "1".
+  // "001" -> "1" and "5 AU" -> "5au", while "1.1" stays distinct from "1".
   const normalizeIssue = (s) => s.toLowerCase()
-    .replace(/\.(?=[a-z])/g, '')
+    .replace(/[\s.](?=[a-z])/g, '')
     .replace(/^(-?)0+(?=\d)/, '$1');
+
+  // Tie-ins that batcave lists under the plain number ("#14AU" is "Issue #14"). Add only checked
+  // ones: elsewhere "#5" and "#5 AU" can be different comics.
+  const PLAIN_NUMBER = ['avengers assemble #14au', 'avengers assemble #15au'];
 
   // Where a queued issue may live on batcave, most specific first.
   function targets({ series, issue }) {
+    if (PLAIN_NUMBER.includes(`${series} #${issue}`.toLowerCase())) {
+      return [issue, issue.replace(/au$/i, '')].map((number) => ({ name: series, issue: number, annual: false }));
+    }
     const annual = series.match(/^(.*?)(?:\s+((?:19|20)\d{2}))?\s+Annual$/i);
     if (!annual) return [{ name: series, issue, annual: false }];
     const [, parent, annualYear] = annual;
@@ -80,7 +87,7 @@
     const text = label.replace(/\s+/g, ' ').trim();
     const annual = text.match(/[#_]\s*Annual\s*#?\s*(\d+)(?:\s+-\s.*)?$/i);
     if (annual) return { annual: true, issue: annual[1] };
-    const regular = text.match(/#\s*(-?\d+(?:\.\d+)?(?:\.?[a-z]{1,3})?|½)(?:\s+-\s.*)?$/i);
+    const regular = text.match(/#\s*(-?\d+(?:\.\d+)?(?:[\s.]?[a-z]{1,3})?|½)(?:\s+-\s.*)?$/i);
     return regular && { annual: false, issue: regular[1] };
   }
 
@@ -132,7 +139,8 @@
     const toggle = item.querySelector(TOGGLE_SELECTOR);
     if (!toggle) return false;
     if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
-    return Boolean(await waitFor(() => item.parentElement.querySelector(FILTER_SELECTOR)));
+    // Wait for the rows: short lists have no filter box.
+    return Boolean(await waitFor(() => item.parentElement.querySelector(ROW_SELECTOR)));
   }
 
   async function addIssue(wanted) {
@@ -141,8 +149,12 @@
       const item = pickSeries(target.name, wanted, target.annual);
       if (!item || !await openIssues(item)) continue;
       const wrapper = item.parentElement;
-      type(wrapper.querySelector(FILTER_SELECTOR), target.issue);
-      await sleep(400);
+      // Filter by the digits only: the site may write the suffix differently ("5 AU").
+      const filter = wrapper.querySelector(FILTER_SELECTOR);
+      if (filter) {
+        type(filter, target.issue.match(/^-?[\d.]*\d/)?.[0] ?? target.issue);
+        await sleep(400);
+      }
       const button = await waitFor(() => findIssueButton(wrapper, target), 2000);
       if (!button) continue;
       // "Added" or a disabled button means it is in the folder already.
