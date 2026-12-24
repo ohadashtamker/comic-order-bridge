@@ -6,6 +6,7 @@
   const INPUT_SELECTOR = 'input[placeholder*="Find a title to add" i]';
   const RESULTS_SELECTOR = '.folder-add__results';
   const ITEM_SELECTOR = '.folder-add__item';
+  const COUNT_SELECTOR = '.folder-add__count'; // "Found: 30"
   const TITLE_SELECTOR = '.folder-add__link';
   const TOGGLE_SELECTOR = '.folder-issues__toggle';
   const FILTER_SELECTOR = '.folder-issues__filter';
@@ -34,6 +35,7 @@
     .toLowerCase()
     .replace(/&/g, ' and ')
     .replace(/\bvol(?:ume|\.)?\s*\d+/g, ' ')
+    .replace(/['’]/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
     .replace(/^the /, '');
@@ -84,16 +86,27 @@
   }
 
   function parseIssueLabel(label) {
-    const text = label.replace(/\s+/g, ' ').trim();
-    const annual = text.match(/[#_]\s*Annual\s*#?\s*(\d+)(?:\s+-\s.*)?$/i);
+    const text = label.replace(/\s+/g, ' ').trim()
+      .replace(/\s*[([]([a-z]{2,3})[)\]]/gi, '$1') // "#4 (AU)" -> "#4AU"
+      .replace(/\s*\((?:19|20)\d{2}[^)]*\)\s*$/, '') // trailing "(2013)"
+      .replace(/\b(?:Issue\s+#?|No\.\s*)(?=\d)/i, '#') // "Issue 5", "No. 5"
+      .replace(/#\s*1\/2\b/, '#½')
+      .replace(/(\d[a-z]{0,3})(?:\s*:\s.*|\s+[-–—]\s.*)$/i, '$1'); // subtitle
+    const annual = text.match(/[#_]\s*Annual\s*#?\s*(\d+)$/i);
     if (annual) return { annual: true, issue: annual[1] };
-    const regular = text.match(/#\s*(-?\d+(?:\.\d+)?(?:[\s.]?[a-z]{1,3})?|½)(?:\s+-\s.*)?$/i);
+    const regular = text.match(/#\s*(-?\d+(?:\.\d+)?(?:[\s.]?[a-z]{1,3})?|½)$/i);
     return regular && { annual: false, issue: regular[1] };
   }
 
   // The "+ Add" button of the wanted issue inside an opened series.
   function findIssueButton(wrapper, target) {
-    const row = [...wrapper.querySelectorAll(ROW_SELECTOR)].find((candidate) => {
+    const rows = [...wrapper.querySelectorAll(ROW_SELECTOR)];
+    // A one-shot is listed as a single "Ultron Full" entry instead of "#1".
+    const title = rows[0]?.querySelector(ROW_TITLE_SELECTOR)?.textContent.trim();
+    if (rows.length === 1 && !target.annual && parseInt(target.issue, 10) === 1 && /\sFull$/i.test(title)) {
+      return rows[0].querySelector(ROW_ADD_SELECTOR);
+    }
+    const row = rows.find((candidate) => {
       const found = parseIssueLabel(candidate.querySelector(ROW_TITLE_SELECTOR)?.textContent || '');
       return found
         && found.annual === target.annual
@@ -131,7 +144,8 @@
     type(input, name);
     submitSearch(input);
     searched = name;
-    await waitFor(() => document.querySelector(ITEM_SELECTOR));
+    await waitFor(() => document.querySelector(ITEM_SELECTOR)
+      || /\b0$/.test(document.querySelector(COUNT_SELECTOR)?.textContent.trim()));
     await sleep(300);
   }
 
@@ -143,10 +157,34 @@
     return Boolean(await waitFor(() => item.parentElement.querySelector(ROW_SELECTOR)));
   }
 
+  // Other spellings to search for. Matching stays strict, so a broader search is safe.
+  function queries(name) {
+    return [...new Set([
+      name,
+      / & /.test(name) ? name.replace(/ & /g, ' and ') : name.replace(/ and /gi, ' & '),
+      name.replace(/['’]/g, ''),
+      name.replace(/^the /i, ''),
+      name.split(':')[0],
+      name.replace(/[^\p{L}\p{N}&]+/gu, ' ').trim(),
+    ])];
+  }
+
+  const textsOf = (root, selector) => [...root.querySelectorAll(selector)].map((el) => el.textContent.trim());
+
+  // Returns { added: true }, or { hint } saying what the site showed instead.
   async function addIssue(wanted) {
+    let hint = 'search showed no series';
     for (const target of targets(wanted)) {
-      await search(target.name);
-      const item = pickSeries(target.name, wanted, target.annual);
+      let item = null;
+      for (const query of queries(target.name)) {
+        await search(query);
+        item = pickSeries(target.name, wanted, target.annual);
+        if (item) break;
+        const titles = textsOf(document, `${ITEM_SELECTOR} ${TITLE_SELECTOR}`);
+        const word = normalizeSeries(target.name).split(' ')[0];
+        const close = titles.filter((t) => normalizeSeries(t).includes(word));
+        if (close.length) hint = `no matching series, site has: ${close.slice(0, 4).join('; ')}`;
+      }
       if (!item || !await openIssues(item)) continue;
       const wrapper = item.parentElement;
       // Filter by the digits only: the site may write the suffix differently ("5 AU").
@@ -156,15 +194,21 @@
         await sleep(400);
       }
       const button = await waitFor(() => findIssueButton(wrapper, target), 2000);
-      if (!button) continue;
+      if (!button) {
+        const labels = textsOf(wrapper, ROW_TITLE_SELECTOR);
+        const number = parseInt(target.issue, 10);
+        const close = labels.filter((l) => new RegExp(`(^|\\D)${number}(\\D|$)`).test(l.replace(/\((?:19|20)\d{2}[^)]*\)/, '')));
+        hint = `${item.querySelector(TITLE_SELECTOR).textContent.trim()} has: ${(close.length ? close : labels).slice(0, 4).join('; ') || 'no issues'}`;
+        continue;
+      }
       // "Added" or a disabled button means it is in the folder already.
       if (!button.disabled && !/added/i.test(button.textContent)) {
         button.click();
         await sleep(900);
       }
-      return true;
+      return { added: true };
     }
-    return false;
+    return { hint };
   }
 
   // ---- UI ----
@@ -182,15 +226,16 @@
     try {
       for (const [index, wanted] of queue.entries()) {
         button.textContent = `Adding ${index + 1}/${queue.length}...`;
-        if (await addIssue(wanted)) added++;
-        else notFound.push(wanted);
+        const result = await addIssue(wanted);
+        if (result.added) added++;
+        else notFound.push({ ...wanted, hint: result.hint });
       }
     } finally {
       running = false;
       button.disabled = false;
       button.textContent = `Auto-Add (${queue.length})`;
       const lines = [`Added ${added} of ${queue.length}.`];
-      if (notFound.length) lines.push('Not found, add manually:', ...notFound.map((i) => `- ${i.raw}`));
+      if (notFound.length) lines.push('Not found, add manually:', ...notFound.map((i) => `- ${i.raw}\n    (${i.hint})`));
       report.textContent = lines.join('\n');
     }
   }
