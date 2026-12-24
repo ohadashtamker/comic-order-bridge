@@ -263,6 +263,12 @@
 
   async function refresh() {
     if (running) return;
+    // Reloading the extension orphans this script: stop, and leave the page to the new one.
+    if (!chrome.runtime?.id) {
+      observer.disconnect();
+      document.getElementById('cob-box')?.remove();
+      return;
+    }
     const input = document.querySelector(INPUT_SELECTOR);
     const { queue = [] } = await chrome.storage.local.get('queue');
     let box = document.getElementById('cob-box');
@@ -288,10 +294,11 @@
   }
 
   let timer;
-  new MutationObserver(() => {
+  const observer = new MutationObserver(() => {
     clearTimeout(timer);
     timer = setTimeout(refresh, 300);
-  }).observe(document.body, { childList: true, subtree: true });
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
   chrome.storage.onChanged.addListener(refresh);
   refresh();
 })();
