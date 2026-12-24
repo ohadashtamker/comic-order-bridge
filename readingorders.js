@@ -3,7 +3,8 @@
   // such as "Superman #19-23", "X-Men #19, #22" or "Batman/Superman: World's Finest 2025 Annual #1".
   const BUTTON_ID = 'cob-send';
   const LIST_HEADING = 'Issue-by-Issue Reading Order';
-  const NUMBER = '\\d+(?:\\.\\d+)?';
+  // Numbers may carry a suffix: "12.1", "14AU", "10AI".
+  const NUMBER = '\\d+(?:\\.\\d+)?(?:\\.?[A-Za-z]{1,3})?';
   const PART = `#?${NUMBER}(?:\\s*[-–]\\s*#?${NUMBER})?`;
   const TITLE_RE = new RegExp(`^(.+?)\\s*(#${NUMBER}(?:\\s*[-–]\\s*#?${NUMBER})?(?:\\s*,\\s*${PART})*)\\s*$`);
 

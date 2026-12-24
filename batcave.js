@@ -39,7 +39,9 @@
     .replace(/^the /, '');
 
   // "001" -> "1", while "1.1" stays distinct from "1".
-  const normalizeIssue = (s) => s.toLowerCase().replace(/^(-?)0+(?=\d)/, '$1');
+  const normalizeIssue = (s) => s.toLowerCase()
+    .replace(/\.(?=[a-z])/g, '')
+    .replace(/^(-?)0+(?=\d)/, '$1');
 
   // Where a queued issue may live on batcave, most specific first.
   function targets({ series, issue }) {
@@ -78,7 +80,7 @@
     const text = label.replace(/\s+/g, ' ').trim();
     const annual = text.match(/[#_]\s*Annual\s*#?\s*(\d+)(?:\s+-\s.*)?$/i);
     if (annual) return { annual: true, issue: annual[1] };
-    const regular = text.match(/#\s*(-?\d+(?:\.\d+)?[a-z]?|½)(?:\s+-\s.*)?$/i);
+    const regular = text.match(/#\s*(-?\d+(?:\.\d+)?(?:\.?[a-z]{1,3})?|½)(?:\s+-\s.*)?$/i);
     return regular && { annual: false, issue: regular[1] };
   }
 
