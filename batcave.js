@@ -30,7 +30,11 @@
 
   // ---- matching ----
 
-  const normalizeSeries = (s) => s
+  // "Red Hood vs. The Joker" and "The Joker vs. Red Hood" are one title.
+  const sortSides = (s) => s.replace(/(^|:\s*)([^:]+?)\s+vs\.?\s+([^:(]+)/i, (match, start, a, b) =>
+    start + [a, b].map((side) => side.trim().replace(/^the /i, '').toLowerCase()).sort().join(' vs '));
+
+  const normalizeSeries = (s) => sortSides(s)
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/&/g, ' and ')
