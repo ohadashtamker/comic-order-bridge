@@ -67,14 +67,14 @@
   // A title's year is the year the series started; ours is the cover year. The series must have
   // started by then (+1 for early cover dates), and recently enough to have reached this issue.
   // Annuals are exempt from "recently enough": their numbers say nothing about the series' age.
-  function pickSeries(name, wanted, annual) {
+  function pickSeries(name, wanted, annual, slack) {
     const last = +(wanted.lastYear || wanted.year);
     const earliest = annual ? 0 : wanted.year - Math.ceil((parseFloat(wanted.issue) || 1) / 12) - 1;
     const matches = [...document.querySelectorAll(ITEM_SELECTOR)].flatMap((item) => {
       const title = item.querySelector(TITLE_SELECTOR)?.textContent.trim().match(/^(.*?)\s*(?:\((\d{4})[^)]*\))?$/);
       if (!title || normalizeSeries(title[1]) !== normalizeSeries(name)) return [];
       const year = +title[2] || 0;
-      const fits = !year || !wanted.year || (year >= earliest && year <= last + 1);
+      const fits = !year || !wanted.year || (year >= earliest && year <= last + slack);
       return fits ? [{ item, year }] : [];
     });
     // Among relaunches that fit, take the most recent one that had started by the cover date.
@@ -171,42 +171,54 @@
 
   const textsOf = (root, selector) => [...root.querySelectorAll(selector)].map((el) => el.textContent.trim());
 
+  // Opens one series and clicks the issue's "+ Add". Returns { added } or { hint }.
+  async function addFrom(item, target) {
+    if (!await openIssues(item)) return { hint: `could not open ${item.querySelector(TITLE_SELECTOR).textContent.trim()}` };
+    const wrapper = item.parentElement;
+    // Filter by the digits only: the site may write the suffix differently ("5 AU").
+    const filter = wrapper.querySelector(FILTER_SELECTOR);
+    if (filter) {
+      type(filter, target.issue.match(/^-?[\d.]*\d/)?.[0] ?? target.issue);
+      await sleep(400);
+    }
+    const button = await waitFor(() => findIssueButton(wrapper, target), 2000);
+    if (!button) {
+      const labels = textsOf(wrapper, ROW_TITLE_SELECTOR);
+      const number = parseInt(target.issue, 10);
+      const close = labels.filter((l) => new RegExp(`(^|\\D)${number}(\\D|$)`).test(l.replace(/\((?:19|20)\d{2}[^)]*\)/, '')));
+      const has = (close.length ? close : labels).slice(0, 4).join('; ') || 'no issues';
+      return { hint: `${item.querySelector(TITLE_SELECTOR).textContent.trim()} has: ${has}` };
+    }
+    // "Added" or a disabled button means it is in the folder already.
+    if (!button.disabled && !/added/i.test(button.textContent)) {
+      button.click();
+      await sleep(900);
+    }
+    return { added: true };
+  }
+
   // Returns { added: true }, or { hint } saying what the site showed instead.
   async function addIssue(wanted) {
     let hint = 'search showed no series';
     for (const target of targets(wanted)) {
-      let item = null;
-      for (const query of queries(target.name)) {
-        await search(query);
-        item = pickSeries(target.name, wanted, target.annual);
-        if (item) break;
-        const titles = textsOf(document, `${ITEM_SELECTOR} ${TITLE_SELECTOR}`);
-        const word = normalizeSeries(target.name).split(' ')[0];
-        const close = titles.filter((t) => normalizeSeries(t).includes(word));
-        if (close.length) hint = `no matching series, site has: ${close.slice(0, 4).join('; ')}`;
+      // First only series that had started by the cover date, under every spelling. A series
+      // dated the following year is the last resort: it is often a relaunch.
+      for (const slack of [0, 1]) {
+        for (const query of queries(target.name)) {
+          await search(query);
+          const item = pickSeries(target.name, wanted, target.annual, slack);
+          if (item) {
+            const result = await addFrom(item, target);
+            if (result.added) return result;
+            hint = result.hint;
+          } else {
+            const word = normalizeSeries(target.name).split(' ')[0];
+            const close = textsOf(document, `${ITEM_SELECTOR} ${TITLE_SELECTOR}`)
+              .filter((t) => normalizeSeries(t).includes(word));
+            if (close.length) hint = `no matching series, site has: ${close.slice(0, 4).join('; ')}`;
+          }
+        }
       }
-      if (!item || !await openIssues(item)) continue;
-      const wrapper = item.parentElement;
-      // Filter by the digits only: the site may write the suffix differently ("5 AU").
-      const filter = wrapper.querySelector(FILTER_SELECTOR);
-      if (filter) {
-        type(filter, target.issue.match(/^-?[\d.]*\d/)?.[0] ?? target.issue);
-        await sleep(400);
-      }
-      const button = await waitFor(() => findIssueButton(wrapper, target), 2000);
-      if (!button) {
-        const labels = textsOf(wrapper, ROW_TITLE_SELECTOR);
-        const number = parseInt(target.issue, 10);
-        const close = labels.filter((l) => new RegExp(`(^|\\D)${number}(\\D|$)`).test(l.replace(/\((?:19|20)\d{2}[^)]*\)/, '')));
-        hint = `${item.querySelector(TITLE_SELECTOR).textContent.trim()} has: ${(close.length ? close : labels).slice(0, 4).join('; ') || 'no issues'}`;
-        continue;
-      }
-      // "Added" or a disabled button means it is in the folder already.
-      if (!button.disabled && !/added/i.test(button.textContent)) {
-        button.click();
-        await sleep(900);
-      }
-      return { added: true };
     }
     return { hint };
   }
