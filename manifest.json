@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "comic-order-bridge",
+  "version": "0.1.0",
+  "description": "Transfer comic reading orders from readingorders.com into a batcave.biz folder.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://www.readingorders.com/*", "https://batcave.biz/*"],
+  "action": { "default_popup": "popup.html" },
+  "content_scripts": [
+    { "matches": ["https://www.readingorders.com/*"], "js": ["readingorders.js"] },
+    { "matches": ["https://batcave.biz/*"], "js": ["batcave.js"] }
+  ]
+}
