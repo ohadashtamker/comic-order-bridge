@@ -8,7 +8,7 @@
     '[class*="dropdown" i] li', '[class*="dropdown" i] > div', '[class*="dropdown" i] > a',
     '[class*="result" i] li', '[class*="result" i] > div', '[class*="result" i] > a',
   ].join(',');
-  const WAIT_MS = 2000;
+  const WAIT_MS = 4000;
   const SETTLE_MS = 300;
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -75,6 +75,14 @@
 
   // ---- page interaction ----
 
+  // The site only searches on Enter or a click on its search button.
+  function submitSearch(input) {
+    const button = input.parentElement.querySelector('button.btn--ghost');
+    if (button) return button.click();
+    const enter = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true };
+    for (const name of ['keydown', 'keypress', 'keyup']) input.dispatchEvent(new KeyboardEvent(name, enter));
+  }
+
   const isVisible = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   const visibleResults = () => [...document.querySelectorAll(RESULT_SELECTOR)].filter(isVisible);
 
@@ -93,6 +101,7 @@
     // Anything already on screen is page content, not a result of this query.
     const before = new Map(visibleResults().map((el) => [el, el.textContent]));
     type(input, query);
+    submitSearch(input);
 
     const start = Date.now();
     let last = '';
@@ -177,7 +186,7 @@
       report.style.cssText = 'white-space:pre-wrap;max-height:200px;overflow:auto';
       button.addEventListener('click', () => run(button, report));
       box.append(button, report);
-      input.after(box);
+      (input.closest('.folder-add__row') || input).after(box);
     }
     const label = `Auto-Add (${queue.length})`;
     const button = box.querySelector('button');
