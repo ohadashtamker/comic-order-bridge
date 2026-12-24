@@ -55,6 +55,11 @@
 
   // Where a queued issue may live on batcave, most specific first.
   function targets({ series, issue }) {
+    // "Ultimate Comics Thor" is also known as "Ultimate Thor".
+    const short = series.replace(/^(Ultimate) Comics /i, '$1 ');
+    if (short !== series) {
+      return [series, short].map((name) => ({ name, issue, annual: false }));
+    }
     if (PLAIN_NUMBER.includes(`${series} #${issue}`.toLowerCase())) {
       return [issue, issue.replace(/au$/i, '')].map((number) => ({ name: series, issue: number, annual: false }));
     }
