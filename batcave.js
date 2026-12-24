@@ -237,6 +237,10 @@
   let running = false;
 
   async function run(button, report) {
+    if (!chrome.runtime?.id) {
+      report.textContent = 'The extension was reloaded. Refresh the page (F5).';
+      return;
+    }
     const { queue = [] } = await chrome.storage.local.get('queue');
     running = true;
     searched = '';
