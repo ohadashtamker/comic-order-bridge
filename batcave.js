@@ -42,22 +42,35 @@
     };
   }
 
+  // A result's year is the series start year; ours is the cover year. The series must have
+  // started by then, and recently enough to have reached this issue number.
+  function yearFits(seriesYear, wanted) {
+    if (!seriesYear || !wanted.year) return true;
+    const earliest = wanted.year - Math.ceil((parseFloat(wanted.issue) || 1) / 12) - 1;
+    // +1: an issue can be cover-dated the year before its series year.
+    return +seriesYear >= earliest && +seriesYear <= +(wanted.lastYear || wanted.year) + 1;
+  }
+
   // Returns the one confident match, or null when there is none or it is ambiguous.
   function pickMatch(wanted, elements) {
     const annual = /\bannual\b/i;
-    const matches = elements.filter((el) => {
+    const matches = elements.flatMap((el) => {
       const found = parseResult(el.textContent);
-      return found
+      const ok = found
         && annual.test(found.series) === annual.test(wanted.series)
         && normalizeSeries(found.series) === normalizeSeries(wanted.series)
         && normalizeIssue(found.issue) === normalizeIssue(wanted.issue)
-        && (!wanted.year || !found.year || found.year === wanted.year);
+        && yearFits(found.year, wanted);
+      return ok ? [{ el, year: +found.year }] : [];
     });
     // Nested wrappers of one result count once: keep the innermost.
-    const inner = matches.filter((el) => !matches.some((other) => other !== el && el.contains(other)));
-    const exactYear = inner.filter((el) => wanted.year && parseResult(el.textContent).year === wanted.year);
-    const best = exactYear.length ? exactYear : inner;
-    return best.length === 1 ? best[0] : null;
+    const inner = matches.filter((m) => !matches.some((o) => o !== m && m.el.contains(o.el)));
+    // Among relaunches that fit, take the most recent one that had started by the cover date.
+    const started = inner.filter((m) => m.year <= +(wanted.lastYear || wanted.year));
+    const pool = started.length ? started : inner;
+    const latest = Math.max(...pool.map((m) => m.year));
+    const best = pool.filter((m) => m.year === latest);
+    return best.length === 1 ? best[0].el : null;
   }
 
   // ---- page interaction ----

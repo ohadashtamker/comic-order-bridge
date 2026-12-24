@@ -18,11 +18,12 @@ After editing a file, click the reload icon on the extension card, then reload t
 
 The extension popup shows the queue and can clear it.
 
-## Status: selectors not verified
+## Status
 
-Not yet tried against the real sites. Rows and dropdown results are auto-detected.
-If detection fails, set `ROW_SELECTOR` in `readingorders.js` or
-`INPUT_SELECTOR` / `RESULT_SELECTOR` in `batcave.js`.
+- readingorders.com: checked against real reading order pages.
+- batcave.biz: **not verified**. The dropdown is auto-detected. If detection fails, set
+  `INPUT_SELECTOR` / `RESULT_SELECTOR` in `batcave.js`.
 
-"Added" means a matching result was clicked. Check the folder afterwards.
-Only issues currently rendered on the reading order page are saved.
+The reading order page only shows cover dates, so when several series share a name the newest one
+that fits the date is chosen. "Added" means a matching result was clicked. Check the folder afterwards.
+Only issues currently shown on the reading order page are saved (mind the page's filter tabs).
