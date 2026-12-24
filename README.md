@@ -21,8 +21,9 @@ The extension popup shows the queue and can clear it.
 ## Status
 
 - readingorders.com: checked against real reading order pages.
-- batcave.biz: built from the folder page's markup and screenshots, **not yet run on the live site**.
-  `Auto-Add` searches each series, opens its **Issues** list and adds single issues in reading order.
+- batcave.biz: checked with the Age of Ultron order (25 issues, added in reading order).
+  `Auto-Add` searches each series, opens its **Issues** list and adds single issues. The site names
+  some issues unusually, so check the "Not found" list and the hint under each entry.
 
 The reading order page only shows cover dates, so when several series share a name the newest one
 that fits the date is chosen. "Added" means the matching "+ Add" button was clicked. Check the folder afterwards.
