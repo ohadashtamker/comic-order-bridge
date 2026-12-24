@@ -21,9 +21,9 @@ The extension popup shows the queue and can clear it.
 ## Status
 
 - readingorders.com: checked against real reading order pages.
-- batcave.biz: **not verified**. The dropdown is auto-detected. If detection fails, set
-  `INPUT_SELECTOR` / `RESULT_SELECTOR` in `batcave.js`.
+- batcave.biz: built from the folder page's markup and screenshots, **not yet run on the live site**.
+  `Auto-Add` searches each series, opens its **Issues** list and adds single issues in reading order.
 
 The reading order page only shows cover dates, so when several series share a name the newest one
-that fits the date is chosen. "Added" means a matching result was clicked. Check the folder afterwards.
+that fits the date is chosen. "Added" means the matching "+ Add" button was clicked. Check the folder afterwards.
 Only issues currently shown on the reading order page are saved (mind the page's filter tabs).

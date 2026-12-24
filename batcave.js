@@ -1,17 +1,31 @@
 (() => {
+  // The folder search returns whole series ("Superman (2023)"). Each result has an "Issues"
+  // button that opens a filterable list. Labels seen there: "Superman (2023-) #19",
+  // "Superman (2023-) #Annual 2026 - Year One Thousand", "Superman/Batman Issue #15",
+  // "Superman/Batman _Annual 1".
   const INPUT_SELECTOR = 'input[placeholder*="Find a title to add" i]';
-  // CSS selector matching ONE dropdown result. The default covers common autocomplete markup.
-  const RESULT_SELECTOR = [
-    '[role="option"]',
-    '[class*="autocomplete" i] li', '[class*="autocomplete" i] > div',
-    '[class*="suggest" i] li', '[class*="suggest" i] > div', '[class*="suggest" i] > a',
-    '[class*="dropdown" i] li', '[class*="dropdown" i] > div', '[class*="dropdown" i] > a',
-    '[class*="result" i] li', '[class*="result" i] > div', '[class*="result" i] > a',
-  ].join(',');
-  const WAIT_MS = 4000;
-  const SETTLE_MS = 300;
+  const RESULTS_SELECTOR = '.folder-add__results';
+  const ITEM_SELECTOR = '.folder-add__item';
+  const TITLE_SELECTOR = '.folder-add__link';
+  const TOGGLE_SELECTOR = '.folder-issues__toggle';
+  const FILTER_SELECTOR = '.folder-issues__filter';
+  const ROW_SELECTOR = '.folder-issues__row';
+  const ROW_TITLE_SELECTOR = '.folder-issues__title';
+  const ROW_ADD_SELECTOR = '.folder-issues__add';
+  const WAIT_MS = 6000;
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  // Polls until `read` returns something truthy, or gives up.
+  async function waitFor(read, timeout = WAIT_MS) {
+    const end = Date.now() + timeout;
+    let value = read();
+    while (!value && Date.now() < end) {
+      await sleep(100);
+      value = read();
+    }
+    return value;
+  }
 
   // ---- matching ----
 
@@ -20,7 +34,6 @@
     .toLowerCase()
     .replace(/&/g, ' and ')
     .replace(/\bvol(?:ume|\.)?\s*\d+/g, ' ')
-    .replace(/\bannual\b/g, ' ')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
     .replace(/^the /, '');
@@ -28,52 +41,66 @@
   // "001" -> "1", while "1.1" stays distinct from "1".
   const normalizeIssue = (s) => s.toLowerCase().replace(/^(-?)0+(?=\d)/, '$1');
 
-  function parseResult(text) {
-    const flat = text.replace(/\s+/g, ' ').trim();
-    const year = flat.match(/\(\s*((?:19|20)\d{2})\b[^)]*\)/);
-    const noParens = flat.replace(/\([^)]*\)/g, ' ');
-    const issue = noParens.match(/#\s*(-?\d+(?:\.\d+)?[a-z]?|½)|\bannual\s+(\d+)\b/i);
-    if (!issue) return null;
-    const end = issue[1] ? issue.index : issue.index + 'annual'.length;
-    return {
-      series: noParens.slice(0, end),
-      year: year ? year[1] : '',
-      issue: issue[1] || issue[2],
-    };
+  // Where a queued issue may live on batcave, most specific first.
+  function targets({ series, issue }) {
+    const annual = series.match(/^(.*?)(?:\s+((?:19|20)\d{2}))?\s+Annual$/i);
+    if (!annual) return [{ name: series, issue, annual: false }];
+    const [, parent, annualYear] = annual;
+    return [
+      { name: series, issue, annual: false }, // the annual listed as its own title
+      // "2025 Annual #1" may only match "_Annual 2025": "_Annual 1" could be another year's.
+      { name: parent, issue: annualYear || issue, annual: true },
+    ];
   }
 
-  // A result's year is the series start year; ours is the cover year. The series must have
-  // started by then, and recently enough to have reached this issue number.
-  function yearFits(seriesYear, wanted) {
-    if (!seriesYear || !wanted.year) return true;
-    const earliest = wanted.year - Math.ceil((parseFloat(wanted.issue) || 1) / 12) - 1;
-    // +1: an issue can be cover-dated the year before its series year.
-    return +seriesYear >= earliest && +seriesYear <= +(wanted.lastYear || wanted.year) + 1;
-  }
-
-  // Returns the one confident match, or null when there is none or it is ambiguous.
-  function pickMatch(wanted, elements) {
-    const annual = /\bannual\b/i;
-    const matches = elements.flatMap((el) => {
-      const found = parseResult(el.textContent);
-      const ok = found
-        && annual.test(found.series) === annual.test(wanted.series)
-        && normalizeSeries(found.series) === normalizeSeries(wanted.series)
-        && normalizeIssue(found.issue) === normalizeIssue(wanted.issue)
-        && yearFits(found.year, wanted);
-      return ok ? [{ el, year: +found.year }] : [];
+  // A title's year is the year the series started; ours is the cover year. The series must have
+  // started by then (+1 for early cover dates), and recently enough to have reached this issue.
+  // Annuals are exempt from "recently enough": their numbers say nothing about the series' age.
+  function pickSeries(name, wanted, annual) {
+    const last = +(wanted.lastYear || wanted.year);
+    const earliest = annual ? 0 : wanted.year - Math.ceil((parseFloat(wanted.issue) || 1) / 12) - 1;
+    const matches = [...document.querySelectorAll(ITEM_SELECTOR)].flatMap((item) => {
+      const title = item.querySelector(TITLE_SELECTOR)?.textContent.trim().match(/^(.*?)\s*(?:\((\d{4})[^)]*\))?$/);
+      if (!title || normalizeSeries(title[1]) !== normalizeSeries(name)) return [];
+      const year = +title[2] || 0;
+      const fits = !year || !wanted.year || (year >= earliest && year <= last + 1);
+      return fits ? [{ item, year }] : [];
     });
-    // Nested wrappers of one result count once: keep the innermost.
-    const inner = matches.filter((m) => !matches.some((o) => o !== m && m.el.contains(o.el)));
     // Among relaunches that fit, take the most recent one that had started by the cover date.
-    const started = inner.filter((m) => m.year <= +(wanted.lastYear || wanted.year));
-    const pool = started.length ? started : inner;
+    const started = matches.filter((m) => m.year <= last);
+    const pool = started.length ? started : matches;
     const latest = Math.max(...pool.map((m) => m.year));
     const best = pool.filter((m) => m.year === latest);
-    return best.length === 1 ? best[0].el : null;
+    return best.length === 1 ? best[0].item : null;
+  }
+
+  function parseIssueLabel(label) {
+    const text = label.replace(/\s+/g, ' ').trim();
+    const annual = text.match(/[#_]\s*Annual\s*#?\s*(\d+)(?:\s+-\s.*)?$/i);
+    if (annual) return { annual: true, issue: annual[1] };
+    const regular = text.match(/#\s*(-?\d+(?:\.\d+)?[a-z]?|½)(?:\s+-\s.*)?$/i);
+    return regular && { annual: false, issue: regular[1] };
+  }
+
+  // The "+ Add" button of the wanted issue inside an opened series.
+  function findIssueButton(wrapper, target) {
+    const row = [...wrapper.querySelectorAll(ROW_SELECTOR)].find((candidate) => {
+      const found = parseIssueLabel(candidate.querySelector(ROW_TITLE_SELECTOR)?.textContent || '');
+      return found
+        && found.annual === target.annual
+        && normalizeIssue(found.issue) === normalizeIssue(target.issue);
+    });
+    return row?.querySelector(ROW_ADD_SELECTOR);
   }
 
   // ---- page interaction ----
+
+  function type(input, value) {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
 
   // The site only searches on Enter or a click on its search button.
   function submitSearch(input) {
@@ -83,56 +110,44 @@
     for (const name of ['keydown', 'keypress', 'keyup']) input.dispatchEvent(new KeyboardEvent(name, enter));
   }
 
-  const isVisible = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
-  const visibleResults = () => [...document.querySelectorAll(RESULT_SELECTOR)].filter(isVisible);
+  let searched = ''; // name whose results are on screen
 
-  function type(input, value) {
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-    input.focus();
-    setter.call(input, value);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.dispatchEvent(new Event('change', { bubbles: true }));
-    input.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
-  }
-
-  async function search(input, query, wanted) {
-    type(input, '');
-    await sleep(SETTLE_MS);
-    // Anything already on screen is page content, not a result of this query.
-    const before = new Map(visibleResults().map((el) => [el, el.textContent]));
-    type(input, query);
+  async function search(name) {
+    if (searched === name && document.querySelector(ITEM_SELECTOR)) return;
+    // Close the old results first, so they are not mistaken for the new ones.
+    document.querySelector(`${RESULTS_SELECTOR} .folder-add__close`)?.click();
+    await waitFor(() => !document.querySelector(ITEM_SELECTOR), 1000);
+    const input = document.querySelector(INPUT_SELECTOR); // re-query: the page may re-render it
+    if (!input) return;
+    type(input, name);
     submitSearch(input);
-
-    const start = Date.now();
-    let last = '';
-    let changedAt = start;
-    let fresh = [];
-    while (Date.now() - start < WAIT_MS) {
-      await sleep(100);
-      fresh = visibleResults().filter((el) => before.get(el) !== el.textContent);
-      const signature = fresh.map((el) => el.textContent).join('|');
-      if (signature !== last) {
-        last = signature;
-        changedAt = Date.now();
-      } else if (fresh.length && Date.now() - changedAt >= SETTLE_MS && pickMatch(wanted, fresh)) {
-        break;
-      }
-    }
-    return pickMatch(wanted, fresh);
+    searched = name;
+    await waitFor(() => document.querySelector(ITEM_SELECTOR));
+    await sleep(300);
   }
 
-  async function addIssue(item) {
-    const queries = [`${item.series} #${item.issue}`, item.series];
-    for (const query of queries) {
-      const input = document.querySelector(INPUT_SELECTOR); // re-query: the page may re-render it
-      if (!input) return false;
-      const match = await search(input, query, item);
-      if (!match) continue;
-      const target = match.querySelector('button, a, [role="button"]') || match;
-      target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-      target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-      target.click();
-      await sleep(800);
+  async function openIssues(item) {
+    const toggle = item.querySelector(TOGGLE_SELECTOR);
+    if (!toggle) return false;
+    if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
+    return Boolean(await waitFor(() => item.parentElement.querySelector(FILTER_SELECTOR)));
+  }
+
+  async function addIssue(wanted) {
+    for (const target of targets(wanted)) {
+      await search(target.name);
+      const item = pickSeries(target.name, wanted, target.annual);
+      if (!item || !await openIssues(item)) continue;
+      const wrapper = item.parentElement;
+      type(wrapper.querySelector(FILTER_SELECTOR), target.issue);
+      await sleep(400);
+      const button = await waitFor(() => findIssueButton(wrapper, target), 2000);
+      if (!button) continue;
+      // "Added" or a disabled button means it is in the folder already.
+      if (!button.disabled && !/added/i.test(button.textContent)) {
+        button.click();
+        await sleep(900);
+      }
       return true;
     }
     return false;
@@ -145,18 +160,17 @@
   async function run(button, report) {
     const { queue = [] } = await chrome.storage.local.get('queue');
     running = true;
+    searched = '';
     button.disabled = true;
     report.textContent = '';
     let added = 0;
     const notFound = [];
     try {
-      for (const [index, item] of queue.entries()) {
+      for (const [index, wanted] of queue.entries()) {
         button.textContent = `Adding ${index + 1}/${queue.length}...`;
-        if (await addIssue(item)) added++;
-        else notFound.push(item);
+        if (await addIssue(wanted)) added++;
+        else notFound.push(wanted);
       }
-      const input = document.querySelector(INPUT_SELECTOR);
-      if (input) type(input, '');
     } finally {
       running = false;
       button.disabled = false;
