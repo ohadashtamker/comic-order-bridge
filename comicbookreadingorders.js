@@ -1,42 +1,97 @@
 (() => {
   // Rows look like: <li class="issue"> <span class="issue-title">Fantastic Four Vol. 4 #5AU</span>
   // <span class="year">(2013)</span>. Member-only lists are built the same way once they unlock.
+  // <li class="evrow"> is a card linking to an event whose issues belong at that spot.
   const ROW_SELECTOR = 'ol.issues li.issue';
+  const ALL_ROWS_SELECTOR = 'ol.issues li.issue, ol.issues li.evrow';
   const BUTTON_ID = 'cob-send';
 
   const clean = (s) => s.replace(/\s+/g, ' ').trim();
 
-  function parseRow(row) {
-    // The first text node only: a hidden "(limited series)" may follow the title.
-    const raw = clean(row.querySelector('.issue-title')?.firstChild?.textContent || '');
+  function parseIssue(title, yearText) {
+    const raw = clean(title || '');
     const match = raw.match(/^(.+?)\s*#\s*(\S+)$/);
     if (!match) return null;
     const series = clean(match[1].replace(/\bVol\.\s*\d+/i, ''));
-    const year = row.querySelector('.year')?.textContent.match(/\d{4}/)?.[0] || '';
+    const year = String(yearText || '').match(/\d{4}/)?.[0] || '';
     return { raw, series, year, lastYear: year, issue: match[2] };
   }
 
-  async function send(button) {
-    // Follow the page's "Essential issues only" switch.
-    const essential = document.querySelector('[data-essential-toggle]')?.checked;
-    const rows = [...document.querySelectorAll(ROW_SELECTOR)]
-      .filter((row) => !essential || row.hasAttribute('data-essential'));
-    const queue = rows.map(parseRow).filter(Boolean);
-    const skipped = rows.length - queue.length;
-    if (!queue.length) {
-      button.textContent = 'No issues found';
-    } else {
-      const heading = document.querySelector('h1')?.firstChild?.textContent || document.title;
-      try {
-        await chrome.storage.local.set({ queue, queueTitle: clean(heading) });
-        button.textContent = `Saved ${queue.length} issue${queue.length === 1 ? '' : 's'}`
-          + (skipped ? ` (${skipped} skipped, no number)` : '');
-      } catch (error) {
-        console.error('comic-order-bridge:', error);
-        button.textContent = 'Save failed, reload the page';
+  // A page row as { title, year, essential } or, for an event card, { url, label }.
+  function readRow(row) {
+    if (row.matches('.evrow')) {
+      const link = row.querySelector('.ev-main a[href]');
+      return link ? { url: new URL(link.getAttribute('href'), location.href).href, label: clean(link.textContent) } : {};
+    }
+    return {
+      // The first text node only: a hidden "(limited series)" may follow the title.
+      title: row.querySelector('.issue-title')?.firstChild?.textContent,
+      year: row.querySelector('.year')?.textContent,
+      essential: row.hasAttribute('data-essential'),
+    };
+  }
+
+  // The rows of another reading order, or null when this visitor cannot see them.
+  async function loadEvent(url) {
+    const response = await fetch(url);
+    if (!response.ok) return null;
+    const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+    const rows = [...page.querySelectorAll(ALL_ROWS_SELECTOR)];
+    if (rows.length) return rows.map(readRow);
+    // A member-only list: ask the site the same way its own page does. It refuses non-members.
+    const slug = page.querySelector('[data-locked-order]')?.dataset.lockedOrder;
+    if (!slug) return null;
+    const answer = await fetch(`/api/orders/${encodeURIComponent(slug)}`);
+    if (!answer.ok) return null;
+    const { items } = await answer.json();
+    return items.map((item) => (item.event ? { url: new URL(item.url, location.href).href, label: item.label } : item));
+  }
+
+  // Turns rows into queue entries, putting each event's issues where its card was.
+  async function collect(rows, essential, result, visited) {
+    for (const row of rows) {
+      if (row.url) {
+        if (visited.has(row.url)) continue;
+        visited.add(row.url);
+        const inner = await loadEvent(row.url).catch(() => null);
+        if (inner) await collect(inner, essential, result, visited);
+        else result.missing.push(row.label);
+      } else if (!essential || row.essential) {
+        const item = parseIssue(row.title, row.year);
+        if (!item) result.skipped++;
+        else if (!result.queue.some((other) => other.raw === item.raw && other.year === item.year)) {
+          result.queue.push(item);
+        }
       }
     }
-    setTimeout(() => (button.textContent = 'Send to BatCave'), 3000);
+    return result;
+  }
+
+  async function send(button) {
+    button.disabled = true;
+    button.textContent = 'Reading the list...';
+    // Follow the page's "Essential issues only" switch.
+    const essential = document.querySelector('[data-essential-toggle]')?.checked;
+    const rows = [...document.querySelectorAll(ALL_ROWS_SELECTOR)].map(readRow);
+    let message = 'No issues found';
+    try {
+      const { queue, missing, skipped } = await collect(
+        rows, essential, { queue: [], missing: [], skipped: 0 }, new Set([location.href]));
+      if (queue.length) {
+        const heading = document.querySelector('h1')?.firstChild?.textContent || document.title;
+        await chrome.storage.local.set({ queue, queueTitle: clean(heading) });
+        message = `Saved ${queue.length} issue${queue.length === 1 ? '' : 's'}`
+          + (skipped ? ` (${skipped} skipped, no number)` : '')
+          + (missing.length ? `. Events NOT included: ${missing.join(', ')}` : '');
+      }
+    } catch (error) {
+      console.error('comic-order-bridge:', error);
+      message = 'Save failed, reload the page';
+    }
+    button.textContent = message;
+    button.disabled = false;
+    // A warning about missing events stays until the next click.
+    if (!message.includes('NOT included')) setTimeout(() => (button.textContent = 'Send to BatCave'), 3000);
   }
 
   function inject() {
