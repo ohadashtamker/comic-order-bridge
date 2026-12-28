@@ -3,7 +3,7 @@
   // <span class="year">(2013)</span>. Member-only lists are built the same way once they unlock.
   // <li class="evrow"> is a card linking to an event whose issues belong at that spot.
   const ROW_SELECTOR = 'ol.issues li.issue';
-  const ALL_ROWS_SELECTOR = 'ol.issues li.issue, ol.issues li.evrow';
+  const ALL_ROWS_SELECTOR = 'ol.issues li.issue, ol.issues li.evrow, ol.issues li.section';
   const BUTTON_ID = 'cob-send';
 
   const clean = (s) => s.replace(/\s+/g, ' ').trim();
@@ -17,8 +17,9 @@
     return { raw, series, year, lastYear: year, issue: match[2] };
   }
 
-  // A page row as { title, year, essential } or, for an event card, { url, label }.
+  // A page row as { title, year, essential }, a chapter { heading } or an event card { url, label }.
   function readRow(row) {
+    if (row.matches('.section')) return { heading: clean(row.textContent) };
     if (row.matches('.evrow')) {
       const link = row.querySelector('.ev-main a[href]');
       return link ? { url: new URL(link.getAttribute('href'), location.href).href, label: clean(link.textContent) } : {};
@@ -44,23 +45,29 @@
     const answer = await fetch(`/api/orders/${encodeURIComponent(slug)}`);
     if (!answer.ok) return null;
     const { items } = await answer.json();
-    return items.map((item) => (item.event ? { url: new URL(item.url, location.href).href, label: item.label } : item));
+    return items.map((item) => {
+      if (item.type === 'heading') return { heading: clean(item.text) };
+      return item.event ? { url: new URL(item.url, location.href).href, label: item.label } : item;
+    });
   }
 
   // Turns rows into queue entries, putting each event's issues where its card was.
-  async function collect(rows, essential, result, visited) {
+  // `section` is the chapter the popup groups them under.
+  async function collect(rows, essential, result, visited, section = '') {
     for (const row of rows) {
-      if (row.url) {
+      if (row.heading) {
+        section = row.heading;
+      } else if (row.url) {
         if (visited.has(row.url)) continue;
         visited.add(row.url);
         const inner = await loadEvent(row.url).catch(() => null);
-        if (inner) await collect(inner, essential, result, visited);
+        if (inner) await collect(inner, essential, result, visited, row.label);
         else result.missing.push(row.label);
       } else if (!essential || row.essential) {
         const item = parseIssue(row.title, row.year);
         if (!item) result.skipped++;
         else if (!result.queue.some((other) => other.raw === item.raw && other.year === item.year)) {
-          result.queue.push(item);
+          result.queue.push(section ? { ...item, section } : item);
         }
       }
     }

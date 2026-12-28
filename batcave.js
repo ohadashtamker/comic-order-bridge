@@ -239,6 +239,12 @@
 
   // ---- UI ----
 
+  // Issues unticked in the popup carry `off`.
+  async function selectedQueue() {
+    const { queue = [] } = await chrome.storage.local.get('queue');
+    return queue.filter((item) => !item.off);
+  }
+
   let running = false;
 
   async function run(button, report) {
@@ -246,7 +252,7 @@
       report.textContent = 'The extension was reloaded. Refresh the page (F5).';
       return;
     }
-    const { queue = [] } = await chrome.storage.local.get('queue');
+    const queue = await selectedQueue();
     running = true;
     searched = '';
     button.disabled = true;
@@ -279,7 +285,7 @@
       return;
     }
     const input = document.querySelector(INPUT_SELECTOR);
-    const { queue = [] } = await chrome.storage.local.get('queue');
+    const queue = await selectedQueue();
     let box = document.getElementById('cob-box');
     if (!input || !queue.length) {
       box?.remove();

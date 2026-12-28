@@ -18,6 +18,9 @@ After editing a file, click the reload icon on the extension card, then reload t
 
 The extension popup shows the queue and can clear it.
 
+To add only part of an order, open the extension popup before `Auto-Add` and untick issues or
+whole chapters. Shift-click ticks or unticks a range.
+
 ## Status
 
 - readingorders.com: checked against real reading order pages.

@@ -3,14 +3,21 @@
 <head>
   <meta charset="utf-8">
   <style>
-    body { width: 300px; margin: 10px; font: 13px sans-serif; }
-    ol { max-height: 300px; overflow-y: auto; padding-left: 28px; }
+    body { width: 320px; margin: 10px; font: 13px sans-serif; }
+    #list { max-height: 360px; overflow-y: auto; margin: 8px 0; }
+    label { display: flex; gap: 6px; align-items: flex-start; padding: 2px 0; }
+    label.section { font-weight: bold; margin-top: 8px; }
+    label.issue { padding-left: 14px; }
   </style>
 </head>
 <body>
   <strong id="title"></strong>
   <div id="count"></div>
-  <ol id="list"></ol>
+  <div>
+    <button id="all">Select all</button>
+    <button id="none">Select none</button>
+  </div>
+  <div id="list"></div>
   <button id="clear">Clear</button>
   <script src="popup.js"></script>
 </body>
