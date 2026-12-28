@@ -1,24 +1,45 @@
 <!DOCTYPE html>
-<html>
+<html dir="ltr">
 <head>
   <meta charset="utf-8">
   <style>
-    body { width: 320px; margin: 10px; font: 13px sans-serif; }
-    #list { max-height: 360px; overflow-y: auto; margin: 8px 0; }
-    label { display: flex; gap: 6px; align-items: flex-start; padding: 2px 0; }
-    label.section { font-weight: bold; margin-top: 8px; }
-    label.issue { padding-left: 14px; }
-  </style>
+  :root { --bg:#14161c; --card:#1e212a; --line:#2c303c; --text:#eceef3; --mute:#8d93a5; --accent:#ffb02e; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { width: 340px; margin: 0; background: var(--bg); color: var(--text); font: 13px system-ui, "Segoe UI", sans-serif; }
+  header { padding: 14px 14px 10px; border-bottom: 1px solid var(--line); }
+  .brand { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  #title { display: block; font-size: 16px; font-weight: 700; margin: 3px 0 8px; }
+  .meta { display: flex; justify-content: space-between; align-items: center; color: var(--mute); }
+  .bar { height: 4px; background: var(--line); border-radius: 2px; margin-top: 8px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  button { font: inherit; cursor: pointer; border: 0; background: none; color: var(--accent); padding: 2px 6px; }
+  #list { max-height: 360px; overflow-y: auto; padding: 4px 8px 8px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  label { display: flex; gap: 9px; align-items: center; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+  label:hover { background: var(--card); }
+  label.section { margin-top: 8px; background: var(--card); font-weight: 700; }
+  label.section small { margin-left: auto; color: var(--mute); font-weight: 400; }
+  input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); flex: none; }
+  label:has(input:not(:checked):not(:indeterminate)) { color: var(--mute); }
+  footer { display: flex; justify-content: flex-end; padding: 8px 10px; border-top: 1px solid var(--line); }
+  #clear { color: var(--mute); }
+  button:hover { text-decoration: underline; }
+  label.issue { padding-left: 8px; }
+  #empty { padding: 18px 8px; color: var(--mute); text-align: center; }
+  [hidden] { display: none !important; }
+</style>
 </head>
 <body>
-  <strong id="title"></strong>
-  <div id="count"></div>
-  <div>
-    <button id="all">Select all</button>
-    <button id="none">Select none</button>
-  </div>
+  <header>
+    <div class="brand">Comic Order Bridge</div>
+    <strong id="title"></strong>
+    <div class="meta">
+      <span id="count"></span>
+      <span class="actions"><button id="all">All</button><button id="none">None</button></span>
+    </div>
+    <div class="bar"><i id="progress"></i></div>
+  </header>
   <div id="list"></div>
-  <button id="clear">Clear</button>
+  <footer><button id="clear">Clear list</button></footer>
   <script src="popup.js"></script>
 </body>
 </html>
