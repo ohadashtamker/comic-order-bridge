@@ -1,6 +1,6 @@
 # comic-order-bridge
 
-Chrome extension (Manifest V3) that copies a reading order from readingorders.com into a folder on batcave.biz.
+Chrome extension (Manifest V3) that copies a reading order from readingorders.com or comicbookreadingorders.com into a folder on batcave.biz.
 
 ## Setup
 
@@ -12,7 +12,7 @@ After editing a file, click the reload icon on the extension card, then reload t
 
 ## Use
 
-1. On a readingorders.com reading order, click **Send to BatCave**.
+1. On a reading order page of either site, click **Send to BatCave**.
 2. On batcave.biz, open a folder under My Folders and click **Auto-Add (X)**.
 3. Keep the tab open until the summary appears, then add any "not found" issues by hand.
 
@@ -21,6 +21,8 @@ The extension popup shows the queue and can clear it.
 ## Status
 
 - readingorders.com: checked against real reading order pages.
+- comicbookreadingorders.com: built from its open reading orders. Member-only lists work only if
+  your Patreon membership shows them; the button appears once the list is visible.
 - batcave.biz: checked with the Age of Ultron order (25 issues, added in reading order).
   `Auto-Add` searches each series, opens its **Issues** list and adds single issues. The site names
   some issues unusually, so check the "Not found" list and the hint under each entry.

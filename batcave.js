@@ -76,6 +76,7 @@
   // A title's year is the year the series started; ours is the cover year. The series must have
   // started by then (+1 for early cover dates), and recently enough to have reached this issue.
   // Annuals are exempt from "recently enough": their numbers say nothing about the series' age.
+  // Returns the series to try, best first.
   function pickSeries(name, wanted, annual, slack) {
     const last = +(wanted.lastYear || wanted.year);
     const earliest = annual ? 0 : wanted.year - Math.ceil((parseFloat(wanted.issue) || 1) / 12) - 1;
@@ -89,9 +90,12 @@
     // Among relaunches that fit, take the most recent one that had started by the cover date.
     const started = matches.filter((m) => m.year <= last);
     const pool = started.length ? started : matches;
-    const latest = Math.max(...pool.map((m) => m.year));
-    const best = pool.filter((m) => m.year === latest);
-    return best.length === 1 ? best[0].item : null;
+    const newestFirst = [...pool].sort((a, b) => b.year - a.year);
+    if (!newestFirst.length || newestFirst[0].year === newestFirst[1]?.year) return []; // ambiguous
+    // High numbers are often an older series' numbering ("Amazing Spider-Man #529" is in the
+    // 1963 run, not the 1999 one), so older runs are tried too. Low numbers are not: too risky.
+    const tries = parseFloat(wanted.issue) >= 100 ? newestFirst : newestFirst.slice(0, 1);
+    return tries.map((m) => m.item);
   }
 
   function parseIssueLabel(label) {
@@ -215,12 +219,13 @@
       for (const slack of [0, 1]) {
         for (const query of queries(target.name)) {
           await search(query);
-          const item = pickSeries(target.name, wanted, target.annual, slack);
-          if (item) {
+          const items = pickSeries(target.name, wanted, target.annual, slack);
+          for (const item of items) {
             const result = await addFrom(item, target);
             if (result.added) return result;
             hint = result.hint;
-          } else {
+          }
+          if (!items.length) {
             const word = normalizeSeries(target.name).split(' ')[0];
             const close = textsOf(document, `${ITEM_SELECTOR} ${TITLE_SELECTOR}`)
               .filter((t) => normalizeSeries(t).includes(word));
