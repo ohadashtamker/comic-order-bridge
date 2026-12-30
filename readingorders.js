@@ -70,7 +70,7 @@
     button.id = BUTTON_ID;
     button.type = 'button';
     button.textContent = 'Send to BatCave';
-    button.style.cssText = 'display:block;margin:8px 0;padding:6px 12px;cursor:pointer;color:#000;background:#ffd54a;border:1px solid #000;border-radius:4px';
+    button.style.cssText = 'display:block;margin:8px 0;padding:9px 16px;cursor:pointer;color:#14161c;background:#ffb02e;border:0;border-radius:8px;font:700 13px system-ui,sans-serif;box-shadow:0 2px 6px rgba(0,0,0,.35)';
     button.addEventListener('click', () => send(button));
     if (heading) heading.after(button);
     else cards[0].title.parentElement.before(button);

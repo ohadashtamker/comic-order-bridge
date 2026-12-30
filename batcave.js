@@ -257,6 +257,11 @@
     searched = '';
     button.disabled = true;
     report.textContent = '';
+    report.style.padding = '0 12px'; // no empty card while there is nothing to report
+    const track = document.getElementById('cob-bar');
+    const progress = (done) => (track.firstChild.style.width = `${(100 * done) / queue.length}%`);
+    progress(0);
+    track.style.display = 'block';
     let added = 0;
     const notFound = [];
     try {
@@ -265,6 +270,7 @@
         const result = await addIssue(wanted);
         if (result.added) added++;
         else notFound.push({ ...wanted, hint: result.hint });
+        progress(index + 1);
       }
     } finally {
       running = false;
@@ -272,6 +278,7 @@
       button.textContent = `Auto-Add (${queue.length})`;
       const lines = [`Added ${added} of ${queue.length}.`];
       if (notFound.length) lines.push('Not found, add manually:', ...notFound.map((i) => `- ${i.raw}\n    (${i.hint})`));
+      report.style.padding = '8px 12px';
       report.textContent = lines.join('\n');
     }
   }
@@ -296,11 +303,17 @@
       box.id = 'cob-box';
       const button = document.createElement('button');
       button.type = 'button';
-      button.style.cssText = 'margin:4px 0;padding:6px 12px;cursor:pointer;color:#000;background:#ffd54a;border:1px solid #000;border-radius:4px';
+      button.style.cssText = 'margin:4px 0;padding:9px 16px;cursor:pointer;color:#14161c;background:#ffb02e;border:0;border-radius:8px;font:700 13px system-ui,sans-serif;box-shadow:0 2px 6px rgba(0,0,0,.35)';
       const report = document.createElement('div');
-      report.style.cssText = 'white-space:pre-wrap;max-height:200px;overflow:auto';
+      report.style.cssText = 'white-space:pre-wrap;max-height:200px;overflow:auto;margin-top:6px;padding:0 12px;border-radius:8px;background:#1e212a;color:#eceef3;font:13px/1.5 system-ui,sans-serif';
+      const track = document.createElement('div');
+      track.id = 'cob-bar';
+      track.style.cssText = 'display:none;height:4px;margin-top:6px;border-radius:2px;overflow:hidden;background:#2c303c';
+      const fill = document.createElement('i');
+      fill.style.cssText = 'display:block;height:100%;width:0;background:#ffb02e;transition:width .3s';
+      track.append(fill);
       button.addEventListener('click', () => run(button, report));
-      box.append(button, report);
+      box.append(button, track, report);
       (input.closest('.folder-add__row') || input).after(box);
     }
     const label = `Auto-Add (${queue.length})`;
